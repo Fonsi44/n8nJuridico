@@ -1,0 +1,3 @@
+# #0424 P3 D33 243e85d: la viñeta «hora» queda truncada («inyecta TZ=Europe/Madrid date») sin decir qué inyecta ni dónde se prueba, y el archivo queda justo en 6144 bytes, el tope que el mensaje cita (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-a2b1d2b-b0dc679-85c524a-nj-auditoria.md) [d33 c46e01b95507e40b]
+
+- 2026-12-19T01:02:26Z `issue`: P3 D33 243e85d: la viñeta «hora» queda truncada («inyecta TZ=Europe/Madrid date») sin decir qué inyecta ni dónde se prueba, y el archivo queda justo en 6144 bytes, el tope que el mensaje cita (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-a2b1d2b-b0dc679-85c524a-nj-auditoria.md) [d33 c46e01b95507e40b] [docs/conocimiento/paginas/ganchos.md:58]

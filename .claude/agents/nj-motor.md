@@ -3,7 +3,7 @@ name: nj-motor
 description: "Implementación del chat de n8nJuridico con TDD: recuperador, planificador, selección, verificador, redactor y contratos. Úsalo para todo cambio de código del chat, en su worktree propio."
 model: sonnet
 effort: medium
-disallowedTools: Agent
+disallowedTools: Agent, ToolSearch, mcp__claude_ai_Gmail__send_message, mcp__claude_ai_Slack__slack_send_message, mcp__claude-artifacts__publish_files, mcp__claude-artifacts__publish_version
 color: green
 ---
 

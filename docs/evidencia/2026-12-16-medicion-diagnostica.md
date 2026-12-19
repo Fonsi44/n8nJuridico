@@ -1276,8 +1276,8 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 
 - **Lanzamiento.** 20:58:51 a 21:37:02, concurrencia 1, cola vacía; carga y gasto en
   [`2026-12-18-terna1-9822d9af/carga.md`](2026-12-18-terna1-9822d9af/carga.md). Gasto real 0,6386 € (se estimaron 0,57 €); reservas
-  retenidas al acabar: 9, las de la base. El propietario autorizó el relanzamiento en la sesión de Dirección (cierra el P2-3 de
-  nj-auditoria). Dirección vio el final del log de `eval` antes de pasar los lectores (declarado en el mensaje del commit de los informes, `ac0325a9`).
+  retenidas al acabar: 9, las de la base. El propietario ratificó el relanzamiento en la sesión de Dirección a las 21:09, ya en marcha
+  (se lanzó a las 20:58:51 siguiendo el traspaso de la coordinadora saliente); antes decía «autorizó» sin la hora, y no era exacto (D33, tanda 3). Dirección vio el final del log de `eval` antes de pasar los lectores (declarado en el mensaje del commit de los informes, `ac0325a9`).
 - **Antes de leer:** los 13 lectores y la regla con su sello (`4e3db959…`); guarda del diff: `src/pipeline/hecho.ts` y `src/pipeline/run.ts`.
 - **Validez:** las tres réplicas válidas (`contar`), `lote_valido` true, 0 errores técnicos, 0 `indeterminada`, `coherente` en las
   tres (`firma-hecho.py`); `articulo-casos.py` no aborta. Sha256 de los informes: `d8acc81e…`, `7383a426…`, `c5d6d646…`.
