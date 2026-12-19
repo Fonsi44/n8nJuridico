@@ -1,0 +1,3 @@
+# #0394 P3 D33 1fc092a: el registro de la segunda auditoría arrastra dos incidencias ajenas (#0330 y #0331), una de ellas un P2 sobre el juez (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 53b61d873196c45d]
+
+- 2026-12-19T00:46:28Z `issue`: P3 D33 1fc092a: el registro de la segunda auditoría arrastra dos incidencias ajenas (#0330 y #0331), una de ellas un P2 sobre el juez (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 53b61d873196c45d] [.projectmem/issues/0331-p2-juez-pre-lgt-plazo-r2-de-ea1bea78-responde-la.md:1]

@@ -1,0 +1,3 @@
+# #0391 P3 D33 5f0cce0: exención de la regla de historial D25 para los dictámenes sin prueba nueva, mezclada con el avance de la marca y el registro de la auditoría (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 a2b2b79a6f31a4b4]
+
+- 2026-12-19T00:46:28Z `issue`: P3 D33 5f0cce0: exención de la regla de historial D25 para los dictámenes sin prueba nueva, mezclada con el avance de la marca y el registro de la auditoría (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 a2b2b79a6f31a4b4] [herramientas/saber.mjs:36]

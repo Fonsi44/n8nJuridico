@@ -1,0 +1,3 @@
+# #0398 P3 D33 8fe125c: el SÍ se apoya en revisiones de tmp_codex/mesas-claude/revision/, que el .gitignore deja sin versionar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 42c6a9dfcd94aa11]
+
+- 2026-12-19T00:46:29Z `issue`: P3 D33 8fe125c: el SÍ se apoya en revisiones de tmp_codex/mesas-claude/revision/, que el .gitignore deja sin versionar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 42c6a9dfcd94aa11] [docs/encargos/RECIBOS/20261218_F4-SELECCION-Y-CLASIFICADOR/REVISION.md:6]

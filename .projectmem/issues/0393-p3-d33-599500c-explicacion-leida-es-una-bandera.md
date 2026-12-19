@@ -1,0 +1,3 @@
+# #0393 P3 D33 599500c: --explicacion-leida es una bandera autodeclarada: no comprueba que se leyera la explicación y compensa la guarda de e861d5e que se quitó (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 75383e55fb9760c0]
+
+- 2026-12-19T00:46:28Z `issue`: P3 D33 599500c: --explicacion-leida es una bandera autodeclarada: no comprueba que se leyera la explicación y compensa la guarda de e861d5e que se quitó (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 75383e55fb9760c0] [herramientas/auditar-claude.mjs:267]

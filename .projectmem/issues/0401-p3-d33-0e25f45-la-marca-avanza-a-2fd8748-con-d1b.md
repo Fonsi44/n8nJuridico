@@ -1,0 +1,3 @@
+# #0401 P3 D33 0e25f45: La marca avanza a 2fd8748 con d1b6ad19 sin revisar por ese dictamen (20261218-diaria-305d1f2-2fd8748-opus.md:34). Lo mitiga que 20261217-d1b6ad1-sonnet.md lo auditó aparte. (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-31df2d7-a2b1d2b-89b301d-nj-auditoria.md) [d33 f499b7e06f278097]
+
+- 2026-12-19T00:46:29Z `issue`: P3 D33 0e25f45: La marca avanza a 2fd8748 con d1b6ad19 sin revisar por ese dictamen (20261218-diaria-305d1f2-2fd8748-opus.md:34). Lo mitiga que 20261217-d1b6ad1-sonnet.md lo auditó aparte. (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-31df2d7-a2b1d2b-89b301d-nj-auditoria.md) [d33 f499b7e06f278097] [docs/encargos/AUDITADO_HASTA:1]

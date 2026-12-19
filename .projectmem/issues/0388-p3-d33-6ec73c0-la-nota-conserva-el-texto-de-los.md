@@ -1,0 +1,3 @@
+# #0388 P3 D33 6ec73c0: la nota conserva el texto de los v1 («prevalece sobre su campo decision», líneas 972 y 993) junto al de los v2, contra D25 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 1da4df2447df4dd8]
+
+- 2026-12-19T00:46:27Z `issue`: P3 D33 6ec73c0: la nota conserva el texto de los v1 («prevalece sobre su campo decision», líneas 972 y 993) junto al de los v2, contra D25 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 1da4df2447df4dd8] [docs/evidencia/2026-12-16-medicion-diagnostica.md:972]

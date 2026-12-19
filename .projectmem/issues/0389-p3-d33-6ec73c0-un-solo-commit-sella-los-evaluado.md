@@ -1,0 +1,3 @@
+# #0389 P3 D33 6ec73c0: un solo commit sella los evaluadores de dos experimentos (NORMATITULO-artículos y A2d), contra «un experimento cada vez» de D34 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 746bd1f9f3488943]
+
+- 2026-12-19T00:46:28Z `issue`: P3 D33 6ec73c0: un solo commit sella los evaluadores de dos experimentos (NORMATITULO-artículos y A2d), contra «un experimento cada vez» de D34 (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 746bd1f9f3488943] [docs/evidencia/2026-12-16-medicion-diagnostica.md:1008]

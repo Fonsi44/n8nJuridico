@@ -1,0 +1,3 @@
+# #0387 P2 D33 6ec73c0: afirma que evaluar_titulo_v2.py ya sigue la regla de e666821, pero el script no la implementa entera (ver explicación) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 d21a11797a62dba0]
+
+- 2026-12-19T00:46:27Z `issue`: P2 D33 6ec73c0: afirma que evaluar_titulo_v2.py ya sigue la regla de e666821, pero el script no la implementa entera (ver explicación) (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 d21a11797a62dba0] [docs/evidencia/2026-12-16-medicion-diagnostica.md:1014]

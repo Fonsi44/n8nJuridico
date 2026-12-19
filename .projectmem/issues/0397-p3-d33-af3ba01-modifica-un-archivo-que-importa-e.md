@@ -1,0 +1,3 @@
+# #0397 P3 D33 af3ba01: modifica un archivo que importa el juez (norma 3 de las mesas) y el commit no cita la autorización, que consta después en 8fe125c (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 e1b86d35cb452d10]
+
+- 2026-12-19T00:46:29Z `issue`: P3 D33 af3ba01: modifica un archivo que importa el juez (norma 3 de las mesas) y el commit no cita la autorización, que consta después en 8fe125c (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 e1b86d35cb452d10] [eval/run.ts:24]

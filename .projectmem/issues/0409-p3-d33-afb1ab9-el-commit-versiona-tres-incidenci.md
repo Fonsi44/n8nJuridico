@@ -1,0 +1,3 @@
+# #0409 P3 D33 afb1ab9: El commit versiona tres incidencias antiguas (esta, 0268-… y 0329-…; +3, +3 y +4 líneas) y el mensaje no las menciona. (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-31df2d7-a2b1d2b-89b301d-nj-auditoria.md) [d33 e0b6ab15d7e45531]
+
+- 2026-12-19T00:46:31Z `issue`: P3 D33 afb1ab9: El commit versiona tres incidencias antiguas (esta, 0268-… y 0329-…; +3, +3 y +4 líneas) y el mensaje no las menciona. (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-31df2d7-a2b1d2b-89b301d-nj-auditoria.md) [d33 e0b6ab15d7e45531] [.projectmem/issues/0266-p2-el-plan-3-exige-medir-e2-ocr-con-regla-sellad.md:1]

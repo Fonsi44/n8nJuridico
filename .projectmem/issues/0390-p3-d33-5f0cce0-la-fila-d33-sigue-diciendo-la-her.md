@@ -1,0 +1,3 @@
+# #0390 P3 D33 5f0cce0: la fila D33 sigue diciendo «La herramienta aún no avanza AUDITADO_HASTA por esa vía» y este commit ya la avanza con avanzar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 9bc637fbff4c5442]
+
+- 2026-12-19T00:46:28Z `issue`: P3 D33 5f0cce0: la fila D33 sigue diciendo «La herramienta aún no avanza AUDITADO_HASTA por esa vía» y este commit ya la avanza con avanzar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 9bc637fbff4c5442] [docs/DECISIONES.md:35]

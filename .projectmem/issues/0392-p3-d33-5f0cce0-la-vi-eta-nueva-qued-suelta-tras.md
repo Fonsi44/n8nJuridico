@@ -1,0 +1,3 @@
+# #0392 P3 D33 5f0cce0: la viñeta nueva quedó suelta tras la línea «Ver [[auditorias-claude]]…», fuera de la lista numerada (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 4cbb9b7c8847e350]
+
+- 2026-12-19T00:46:28Z `issue`: P3 D33 5f0cce0: la viñeta nueva quedó suelta tras la línea «Ver [[auditorias-claude]]…», fuera de la lista numerada (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-d5cb8ab-31df2d7-25b8392-nj-auditoria.md) [d33 4cbb9b7c8847e350] [docs/conocimiento/paginas/auditoria-diaria-d33.md:53]
