@@ -28,10 +28,10 @@ Una ficha con un campo vacío no autoriza el lanzamiento.
 
 | Campo | Valor |
 |---|---|
-| Lote de la terna a 10 y sus tres informes (SHA-256) | `<pendiente>` |
-| `base-c10.py --decidir`: veredicto y motivos | `<pendiente>` |
-| Aciertos por réplica: base a 1 / terna a 10, rango conjunto y diferencia de medias | `<pendiente>` |
-| Guarda de concurrencia: 429, errores técnicos por réplica y en total, y `causa_invalidez` | `<pendiente>` |
-| Duración real de la terna y p95 por caso (reloj de Dirección) | `<pendiente>` |
-| Descriptivos (cobertura, indebidas, citas, P0, etapas) | `<pendiente>` |
-| Qué se decide según la tabla de la regla | `<pendiente>` |
+| Lote de la terna a 10 y sus tres informes (SHA-256) | `2026-12-19T00-15-20.084Z-7ec9b0c7-afe1-4716-b851-a31eda6088ea` (`revisionGit` `2b643594`); `00772fdf…`, `26cc2e4c…`, `0a2f2f6c…`; informes en `d92ad817` |
+| `base-c10.py --decidir`: veredicto y motivos | **`usable`**, `motivos` [] |
+| Aciertos por réplica: base a 1 / terna a 10, rango conjunto y diferencia de medias | 59, 57, 63 / 59, 64, 57; rango 7 (≤ 13); medias 59,67 y 60,0 (diferencia 0,33 ≤ 6) |
+| Guarda de concurrencia: 429, errores técnicos por réplica y en total, y `causa_invalidez` | 0 respuestas 429; 0 errores técnicos (0, 0, 0; total 0); no salta; embudo v2 `lote_valido` true |
+| Duración real de la terna y p95 por caso (reloj de Dirección) | de 01:15:18 a 01:19:16, unos 4 minutos (a 1, unos 38); p95 por caso 12,2, 11,7 y 11,1 s (`duracion_estimada_s` 9470 es una estimación, no la real) |
+| Descriptivos (cobertura, indebidas, citas, P0, etapas) | contrastes entre réplicas de 7/7, 9/2 y 8/14 pares ganados/perdidos; salidas en `tmp_codex/salidas/base-c10/lectura/` |
+| Qué se decide según la tabla de la regla | la concurrencia 10 es **usable** dentro de lo que la regla detecta (unos 6 aciertos de media, 10 de rango); `7ec9b0c7` es la base de las variantes a 10. Gasto 0,6393 €; reservas 9. Carga: durante la terna arrancaron tres agentes (uno con `pnpm install`); 0 errores |

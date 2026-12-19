@@ -1345,3 +1345,15 @@ Propietario, 16/12: «todas, 48 horas solo chat y medir ya». Esta nota se comit
 - **Límites:** la fecha futura única (N305, N501-N504) sigue sin cubrir y pendiente del propietario (choca con `run.test.ts` P1-5).
   Advisor consultado antes de interpretar (Dirección, 00:07) y lectura auditada por nj-auditoria (00:40): se sostiene. Carga real antes y al acabar: [`carga-terna3.md`](2026-12-18-lectores/fecha-marco/carga-terna3.md). Salidas crudas:
   `tmp_codex/salidas/terna3/lectura/`.
+
+## Resultado de la terna base a concurrencia 10 (lote `7ec9b0c7`, código `b8ad9f4f`, 19/12)
+
+- Regla [`REGLA-terna-base-c10.md`](2026-12-19-lectores/base-c10/REGLA-terna-base-c10.md) (`142430eb`) y su ficha. Primer lanzamiento de dos.
+- **`usable`:** 0 respuestas 429 y 0 errores técnicos; embudo v2 con `--concurrencia 10`, tres réplicas válidas; aciertos 59, 64 y 57
+  frente a 59, 57 y 63 a concurrencia 1 (rango conjunto 7; medias 60,0 y 59,67). Solo detecta efectos de unos 6 aciertos de media o
+  10 de rango: no afirma que la concurrencia no cambie nada.
+- **Duración real:** unos 4 minutos (de 01:15:18 a 01:19:16), frente a unos 38 a concurrencia 1. Gasto 0,6393 €.
+- **Descriptivo:** seis réplicas del mismo código dan de 57 a 64 aciertos y entre parejas cambian de lado de 11 a 22 pares; la peor
+  réplica es 57 en cinco lotes seguidos. Una terna no ve en el total un cambio de 2 o 3 pares.
+- **Consecuencia:** `7ec9b0c7` es la base de las variantes a concurrencia 10. Con ella, la terna de norma-título da `no_lanzar` en
+  seco (los dos casos ya traen la norma en las tres réplicas): no se lanza.
