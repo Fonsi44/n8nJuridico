@@ -114,6 +114,20 @@ def nivel1():
     # estables perdidos: 2 se toleran, 3 vetan (los 38 de la base y los 50 de siempre, por separado)
     assert D.vetos_estables(['a', 'b'], ['c', 'd']) == [] and len(D.vetos_estables(['a', 'b', 'c'], [])) == 1
     assert len(D.vetos_estables([], ['a', 'b', 'c'])) == 1 and len(D.vetos_estables(['a', 'b', 'c'], ['a', 'b', 'c'])) == 2
+    # planes caídos: faltan salidas del planificador respecto de las esperadas (2 por pregunta con dosPlanes, 1 sin él)
+    def informe_plan(dos, n, disponibles, no_disp=0, replica=1):
+        return {'replica': replica, 'respuestas': [None] * n, 'salidasPorSitio': {'planificador': {'tokens': {'disponibles': disponibles, 'noDisponibles': no_disp}}},
+                **({'dosPlanes': True} if dos else {})}
+    assert D.planes_caidos([informe_plan(True, 105, 210), informe_plan(True, 105, 209), informe_plan(True, 105, 205, 3)]) == [0, 1, 2]
+    assert D.planes_caidos([informe_plan(False, 105, 105), informe_plan(False, 105, 106), informe_plan(False, 105, 104)]) == [0, 0, 1]
+    # abstenciones por hecho, aparte de las indebidas: las de casos `sin-*` no cuentan; las de respondibles sí, y en los que la base aprueba vetan
+    h = lambda caso, texto=D.HECHO_PREFIJO + ' x', kind='abstention': {'caseId': caso, 'kind': kind, 'text': texto}
+    datos = [{'replica': 1, 'respuestas': [h('sin-a'), h('resp-1'), h('resp-2', 'otra'), h('resp-3', kind='answer')]},
+             {'replica': 2, 'respuestas': [h('sin-a'), h('resp-1'), h('resp-4')]}]
+    hh = D.abstenciones_hecho(datos, {'resp-1', 'resp-2', 'resp-3', 'resp-4'}, {'resp-1', 'resp-9'})
+    assert hh['por_replica'] == [{'replica': 1, 'total': 2, 'en_respondibles': 1}, {'replica': 2, 'total': 3, 'en_respondibles': 2}], hh
+    assert hh['en_respondibles_total'] == 3 and hh['en_base_aprobados'] == ['resp-1'] and len(D.vetos_hecho(hh)) == 1
+    assert D.vetos_hecho({'en_base_aprobados': [], 'en_respondibles_total': 3}) == [] and len(D.vetos_hecho({'en_base_aprobados': [], 'en_respondibles_total': 4})) == 1
     # lista de archivos del candidato y prohibidos, aunque estén en la lista
     assert D.fuera_de_lista(['a', 'b'], {'a', 'b'}) == [] and D.fuera_de_lista(['a', 'c'], {'a'}) == ['c']
     assert D.fuera_de_lista(['eval/judge.ts', 'src/core/x.ts', 'eval/cases/v1.1.jsonl', 'eval/PRERREGISTRO.md'],
@@ -193,6 +207,8 @@ def nivel2():
         def aj(r):
             if dos:
                 r['dosPlanes'] = True
+                # forma de un lote encendido: dos salidas del planificador por pregunta (en la base, una)
+                r['salidasPorSitio']['planificador']['tokens']['disponibles'] = 2 * len(r['respuestas'])
             if ajuste:
                 ajuste(r)
         LS.construir(t, REPO, SEMILLA, nuevo, ajuste=aj)
@@ -214,6 +230,8 @@ def nivel2():
     x = r['lanzamientos'][0]
     assert r['veredicto'] == 'no_integrar' and x['estado'] == 'valido' and x['vetos'] == [] and x['nivel'] == 'no', r
     assert x['diferencia_aciertos_peor'] == 0 and x['reduccion_recuperacion_peor'] == 0 and x['coste_ratio'] == 1.0, x
+    assert x['abstenciones_hecho']['en_respondibles_total'] == 0 and [h['total'] for h in x['abstenciones_hecho']['por_replica']] == [1, 1, 1], x   # sin-lsc-firma
+    assert x['planes_caidos'] == [0, 0, 0] and x['plan_secundario'][0]['con_plan'] == 0, x
     assert x['estables38_perdidos'] == [] and x['p0_nuevo'] == [] and x['abstenciones_correctas'] == [[24, 24, 25], [24, 24, 25]], x
     assert decidir_en(t, [(LOTE_C, REV_B), (LOTE_C, REV_B)])['veredicto'] == 'no_lanzar'          # los dos lanzamientos no pueden ser el mismo lote
     # (a2) el mismo lote como base y como terna sin --ensayo: no_lanzar; con --ensayo se lee con los topes de la base y sin dosPlanes
@@ -247,6 +265,21 @@ def nivel2():
     assert r['veredicto'] == 'no_integrar' and r['lanzamientos'][1]['causa'] == 'un_error', r
     r = decidir_en(t, [(LOTE_D, REV_B)])
     assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'un_error', r
+    # (d4) un plan caído por API sin rastro en el resultado: 1 => un_error; 2 => guarda
+    def cae(n):
+        def aj(r):
+            if r['replica'] == 2:
+                r['salidasPorSitio']['planificador']['tokens']['disponibles'] -= n
+        return aj
+    t = raiz()
+    lote(t, ajuste=cae(1))
+    r = decidir_en(t, [(LOTE_C, REV_B)])
+    assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'un_error' and r['lanzamientos'][0]['planes_caidos'] == [0, 1, 0], r
+    lote(t, LOTE_D, ajuste=cae(2))
+    r = decidir_en(t, [(LOTE_D, REV_B)])
+    assert r['veredicto'] == 'repetir' and r['lanzamientos'][0]['causa'] == 'guarda', r
+    r = decidir_en(t, [(LOTE_C, REV_B), (LOTE_D, REV_B)])
+    assert r['veredicto'] == 'no_integrar', r
     # (e) un lote con la FORMA de DOS_PLANES: 10 candidatas y 12 bloques en un par no aprobado por el artículo. El v2 y el v3 con
     #     los topes de la base no lo leen; el v3 con los topes de DOS_PLANES sí, con las mismas causas que la base.
     os.chdir(REPO)

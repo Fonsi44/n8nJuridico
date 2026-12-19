@@ -1,8 +1,10 @@
 # Terna de DOS_PLANES (regla escrita antes de lanzarla, 19/12/2026)
 
 Laboratorio (nj-laboratorio). Estado: sin datos de la terna; pendiente de revisión de nj-calidad y de Dirección. La ficha de lanzamiento
-es `FICHA-terna-dos-planes.md`. **Esta regla no fija el hash del candidato**: `53214edb` salió NO APTA (nj-auditoria, P1 de la puerta de hecho) y
-nj-motor hará un commit nuevo; el commit y la lista de archivos del candidato son parámetros de la ficha (`--archivos`).
+es `FICHA-terna-dos-planes.md`. **Candidato: `8bcf1c5f6fab20b470729a9b5946076697822695`** (rama `claude/dos-planes`, 03:12, sobre `53214edb`; APTO de nj-auditoria a las 03:17 sobre esos bytes;
+`53214edb` salió NO APTA por el P1 de la puerta de hecho y ya no se lanza). Cambios de ese commit que afectan a la lectura: cada respuesta lleva `planSecundario` (plan, fecha propuesta, `usado`);
+`DOS_PLANES=on` exige `VERIFICADOR=on`; con fechas distintas se usa solo el plan A (ya no hay `fecha_por_precisar` nuevo por discordancia); si un plan cae por API se sigue con el otro. La lista de archivos del
+candidato es un parámetro del lector (`--archivos`, de la ficha).
 
 ## Qué se mide
 
@@ -35,7 +37,9 @@ Cifras de la base **leídas por el lector**, no de esta regla: las de abajo son 
 | Estables de la base perdidos | de los **38** respondibles que la base aprueba siempre (6 réplicas): no aprobados en ≥ 2 de 3 | 0 por definición | veto si **> 2** |
 | Estables de siempre (50) perdidos | los que la base no perdía, ≥ 2 de 3 | — | veto si **> 2** |
 | `fecha_por_precisar` (fuente nueva de abstención) | total en la terna | 0 de 6 réplicas | veto si **> 3** |
-| Errores técnicos y 429 | reglas de `REGLA-terna-base-c10.md` (guarda de concurrencia) | 0 | ≥ 2 en total o algún 429: lote **inválido** (guarda); exactamente 1: **inválido** (`un_error`) |
+| Errores técnicos y 429 | reglas de `REGLA-terna-base-c10.md` (guarda de concurrencia) **más los planes caídos** (abajo) | 0 | ≥ 2 en total o algún 429: lote **inválido** (guarda); exactamente 1: **inválido** (`un_error`) |
+| **Planes caídos por API** (nj-auditoria P3-8) | un plan que cae y deja seguir al otro no deja rastro en el resultado, solo en `salidasPorSitio.planificador`: el lector cuenta las salidas del planificador que **faltan** (esperadas 2 por pregunta con DOS_PLANES, `disponibles + noDisponibles` registradas) y las suma a los errores técnicos de la terna | 0 | cuentan como errores técnicos en la guarda (1: `un_error`; con otro error, o 2: `guarda`). Es una **estimación por defecto**: un reintento por plan ilegible suma una salida y compensa una caída |
+| **Abstenciones por hecho** (puerta de hecho sobre los dos planes; nj-auditoria P3) | abstenciones con el texto de `NO_ACREDITA` («La pregunta pide un hecho de su caso…»), **aparte** de las indebidas: en total y en casos respondibles | 1 por réplica, siempre `sin-lsc-firma` (abstención esperada, aprobada): 0 en respondibles | veto si alguna cae en un caso que la base aprueba en las 3 réplicas, o si hay **> 3** en respondibles en total |
 | Coste por pregunta | `costeEur` ÷ respuestas, terna ÷ base | 0,002029 € | veto si **> 1,35** veces |
 
 - **Veredictos** (un lote válido sin vetos):
@@ -93,18 +97,19 @@ inestable de los primeros lotes. Con la σ de los 4 últimos lotes (aciertos 2,5
 - **No adaptados, y la terna no los usa:** `eval/clasificar-retiradas.ts:98` (`reconstruirFuentes` devuelve `undefined` con más de 8 previas) y `eval/par-articulo.ts` (`.max(5)`) siguen rotos con un lote
   encendido; son de nj-motor y viven en `eval/`. No deben usarse para diagnosticar este lote hasta que se adapten y se prueben con un sintético de 12 bloques. `embudo-replicas.py` (congelado)
   y `embudo-replicas-v2.py` no se tocan (sellados): este lote se lee con el v3.
-- **El plan B no consta en el informe** (`planEfectivo` es el A; `tried` es lo único): la atribución por etapa mide el efecto de la unión, no por qué entró cada bloque. Lo dijo nj-motor y nj-auditoria.
-- **P2-3 de nj-auditoria:** la abstención nueva por fechas distintas casi no se puede ver en eval (el planificador recibe `Hoy es <fecha_referencia>`), pero el criterio de `fecha_total` sí vale
-  si ocurre; en producción, con la fecha real, no está medida.
+- **El plan B consta ahora en el informe** (`planSecundario`: `usado`, fecha propuesta). El lector lo cuenta (`plan_secundario`, descriptivo; no decide); la atribución por etapa sigue midiendo el efecto de la unión, no el bloque concreto.
+- **Fechas.** Con fechas distintas se usa solo el plan A: ya no hay abstención nueva por discordancia. El criterio `fecha_total` se mantiene (base 0) por si otra vía de `fecha_por_precisar` crece.
+- **Verificador.** `DOS_PLANES=on` exige `VERIFICADOR=on` (el lector comprueba `verificador` igual que la base).
+- **Planes caídos y abstenciones por hecho:** ver la tabla; nj-auditoria los declaró P3 del arreglo `8bcf1c5f`.
 - **Concurrencia 10 ya probada como instrumento** (`REGLA-terna-base-c10.md`, base `usable`). La terna lleva la guarda de concurrencia entera.
 
 ## Guarda del código (la lista del candidato la fija la ficha)
 
 - `git diff --name-only <revisionGit de la base> <commit a lanzar> -- src tests eval ':(exclude)eval/resultados' package.json pnpm-lock.yaml` debe dar **solo** los archivos de `--archivos`, todos ellos
   (ni uno más ni uno menos) e incluyendo `src/pipeline/run.ts`. **Nunca** `eval/judge.ts`, `eval/cases/`, `eval/PRERREGISTRO.md` ni `src/core/`, aunque estén en la lista (el lector los rechaza).
-- **Comprobado hoy sobre `53214edb` (candidato anterior, NO APTA):** entre `2b643594` (la base) y `53214edb` difieren exactamente 8 archivos
+- **Comprobado hoy sobre `8bcf1c5f6fab20b470729a9b5946076697822695` (candidato; los mismos 8 archivos que `53214edb`):** entre `2b643594` (la base) y ese commit difieren exactamente 8 archivos
   (`eval/cli.ts`, `eval/run.ts`, `src/pipeline/run.ts`, `src/server/deps.ts`, `tests/eval/cli.test.ts`, `tests/eval/run.test.ts`, `tests/pipeline/dos-planes.test.ts`,
-  `tests/server/deps.test.ts`). **`main` no tiene más cambios de `src/`, `tests/` ni `eval/` desde la base** (`git diff --name-only 2b643594 main -- src tests eval ...`: vacío; solo cambian
+  `tests/server/deps.test.ts`; `git diff --name-only 53214edb 8bcf1c5f`: los mismos 8). **`main` no tiene más cambios de `src/`, `tests/` ni `eval/` desde la base** (`git diff --name-only 2b643594 main -- src tests eval ...`: vacío; solo cambian
   3 informes de `eval/resultados`), así que el candidato nuevo se aísla como «base + sus archivos». Si `main` cambia código antes del lanzamiento, la guarda lo detecta (archivo fuera de lista) y hay que
   lanzar desde una rama que sea la base más el candidato, o cambiar la base.
 - Los informes exigen árbol limpio y `revisionGit` igual al commit lanzado (`validar` del embudo). La ficha fija desde qué árbol se lanza y su commit.
@@ -121,5 +126,5 @@ inestable de los primeros lotes. Con la σ de los 4 últimos lotes (aciertos 2,5
 
 - Con 3 réplicas la terna detecta con fiabilidad efectos de unos 6 aciertos y 4 de R; el efecto simulado (≈ 4,5) cae por debajo: una terna sin `integrar` **no** prueba que la unión no sirva.
 - `dosPlanes` ausente significa apagado (no se escribe `false`); nj-auditoria P3-6.
-- Con `VERIFICADOR=off` la unión llega sin filtrar (P3-1): la terna usa el verificador activo (configuración de la base, comprobada por el lector con `CLAVES_IGUALES`).
+- La terna usa el verificador activo (configuración de la base, comprobada por el lector con `CLAVES_IGUALES`); `DOS_PLANES=on` con `VERIFICADOR=off` ya no arranca.
 - Nada de esto autoriza integrar: `integrar` es una recomendación para la coordinadora; la integración la decide Dirección tras revisión.

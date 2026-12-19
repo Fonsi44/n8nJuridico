@@ -36,6 +36,8 @@ ABSTENCIONES_SUMA = 6                # veto: la suma de las 3 réplicas baja 5 o
 CITAS_MIN = 0.99                     # veto: precisión de citas por réplica
 CITAS_MALAS_MAX = 2                  # veto: más de 2 citas incorrectas en total (la base: 0 en 11 lotes)
 P0_MAX = 3                           # veto: P0 por réplica (máximo de los 11 lotes guardados: 3)
+HECHO_MAX = 3                        # veto: más de 3 abstenciones por hecho en casos respondibles, en total (la base: 0)
+HECHO_PREFIJO = 'La pregunta pide un hecho de su caso'   # texto de la abstención de la puerta de hecho (`NO_ACREDITA`, src/pipeline/hecho.ts)
 FECHA_MAX = 3                        # veto: más de 3 `fecha_por_precisar` en total (la base: 0 de 6 réplicas)
 ESTABLES_MAX = 2                     # veto: más de 2 estables perdidos (no aprobados en 2 o más de las 3 réplicas)
 COSTE_MAX = 1.35                     # veto: coste por pregunta mayor que 1,35 veces el de la base (predicho: 1,09 a 1,32)
@@ -158,6 +160,40 @@ def p0_de_la_terna(lotes, ejecutar=subprocess.run):
     return salida
 
 
+def planes_caidos(datos):
+    """Planes que cayeron por API (o presupuesto o negativa) y no dejan rastro en el resultado: con DOS_PLANES, nj-auditoria P3-8, solo se
+    ven en `salidasPorSitio.planificador`. Una llamada fallida no registra salida: faltan respecto de las esperadas (2 por pregunta con
+    dosPlanes, 1 sin él). Estimación: un reintento por plan ilegible suma una salida y compensa una caída, así que puede quedarse corta,
+    nunca de más. Devuelve una cifra por réplica."""
+    caidos = []
+    for r in datos:
+        p = r['salidasPorSitio']['planificador']['tokens']
+        registradas = p['disponibles'] + p['noDisponibles']
+        caidos.append(max(0, (2 if r.get('dosPlanes') else 1) * len(r['respuestas']) - registradas))
+    return caidos
+
+
+def abstenciones_hecho(datos, responden, aprobados_base):
+    """Abstenciones de la puerta de hecho (texto `HECHO_PREFIJO`), contadas aparte de las indebidas. Las de `sin-*` son correctas. Aquí
+    cuentan las que caen en casos respondibles: por réplica, en total y en los que la base aprueba siempre (`aprobados_base`)."""
+    por_replica, casos = [], collections.Counter()
+    for r in datos:
+        hechos = [x['caseId'] for x in r['respuestas'] if x['kind'] == 'abstention' and x.get('text', '').startswith(HECHO_PREFIJO)]
+        casos.update(i for i in hechos if i in responden)
+        por_replica.append({'replica': r['replica'], 'total': len(hechos), 'en_respondibles': sum(i in responden for i in hechos)})
+    return {'por_replica': por_replica, 'en_respondibles_total': sum(casos.values()), 'casos_respondibles': dict(casos),
+            'en_base_aprobados': sorted(i for i in casos if i in aprobados_base)}
+
+
+def vetos_hecho(hecho):
+    vetos = []
+    if hecho['en_base_aprobados']:
+        vetos.append('abstención por hecho en casos que la base aprueba siempre: ' + ', '.join(hecho['en_base_aprobados']))
+    if hecho['en_respondibles_total'] > HECHO_MAX:
+        vetos.append(f'abstenciones por hecho en casos respondibles: {hecho["en_respondibles_total"]} (máximo {HECHO_MAX})')
+    return vetos
+
+
 def evaluar_numeros(base, cand, coste_base, coste_cand):
     """Núcleo puro de la regla, sobre cifras ya leídas. `base` y `cand`: listas de 3 filas con aciertos, indebidas, citas, correctas,
     emitidas, p0, recuperacion y fecha. Devuelve las diferencias, los vetos y el nivel (`integrar`, `repetir` o `no`)."""
@@ -263,7 +299,7 @@ def evaluar_lote(emb, guarda, lista50, datos_b, filas_b, base, cand, p0, permiti
     """Resultado de un lanzamiento: `invalida` (causa fijada: `guarda`, `un_error` u `otra`) o `valido` con cifras, nivel y vetos."""
     (lote_b, rev_b), (lote_c, rev_c) = base, cand
     salida = {'lote': lote_c}
-    motivos, causas = [], set()
+    motivos, causas, errores = [], set(), 0
     try:
         g = guarda.leer(rutas_de(lote_c))[lote_c]
     except (SystemExit, KeyError) as e:
@@ -290,6 +326,15 @@ def evaluar_lote(emb, guarda, lista50, datos_b, filas_b, base, cand, p0, permiti
         motivos.append('terna: no se puede leer (' + str(e) + ')')
         causas.add('otra')
     if datos_c is not None:
+        caidos = planes_caidos(datos_c)
+        salida['planes_caidos'] = caidos
+        if sum(caidos) and 'guarda' not in causas:
+            if errores + sum(caidos) >= 2:
+                motivos.append(f'planes caídos por API (salidasPorSitio.planificador): {caidos} por réplica, con {errores} errores técnicos: más de uno en total')
+                causas.add('guarda')
+            else:
+                motivos.append(f'un plan caído por API (salidasPorSitio.planificador): {caidos} por réplica')
+                causas.add('un_error')
         fuera = fuera_de_lista(diferentes(rev_b, rev_c), permitidos)
         if fuera:
             motivos.append('código: archivos fuera de la lista del candidato: ' + ', '.join(fuera))
@@ -323,11 +368,16 @@ def evaluar_lote(emb, guarda, lista50, datos_b, filas_b, base, cand, p0, permiti
     perdidos38 = perdidos(datos_c, ESTABLES38)
     perdidos50 = sorted(set(perdidos(datos_c, lista50)) - set(perdidos(datos_b, lista50)))   # los que la base ya perdía no cuentan
     r['vetos'] += vetos_estables(perdidos38, perdidos50)
+    aprobados_base = {i for i in emb.responden if all(any(v['caseId'] == i and v['aprobado'] for v in b['veredictos']) for b in datos_b)}
+    hecho = abstenciones_hecho(datos_c, emb.responden, aprobados_base)
+    r['vetos'] += vetos_hecho(hecho)
     if p0['p0_nuevo']:
         r['vetos'].append('P0 nuevo: ' + ', '.join(p0['p0_nuevo']))
     contrastes = {str(b['replica']): emb.contraste(b, c) for b in datos_b for c in datos_c if b['replica'] == c['replica']}
     return {**salida, 'estado': 'valido', **r, 'estables38_perdidos': perdidos38, 'estables50_perdidos_nuevos': perdidos50,
-            'p0_en_terna': p0['p0_en_terna'], 'p0_nuevo': p0['p0_nuevo'], 'cand': cifras(filas_c),
+            'p0_en_terna': p0['p0_en_terna'], 'p0_nuevo': p0['p0_nuevo'], 'abstenciones_hecho': hecho, 'cand': cifras(filas_c),
+            'plan_secundario': [{'replica': d['replica'], 'con_plan': sum('planSecundario' in x for x in d['respuestas']),
+                                 'usado': sum(bool(x.get('planSecundario', {}).get('usado')) for x in d['respuestas'])} for d in datos_c],
             'coste_eur': [round(coste_b, 6), round(coste_c, 6)], 'preguntas': [preguntas_b, preguntas_c],
             'coste_por_pregunta_eur': [round(x, 6) for x in por_pregunta], 'contrastes_descriptivos': contrastes}
 
@@ -352,7 +402,7 @@ def decidir(emb, guarda, lista50, base, cands, permitidos, ensayo=False, diferen
     return {'veredicto': veredicto, 'motivo': motivo, 'ensayo': ensayo, 'base_lote': lote_b, 'concurrencia': CONCURRENCIA,
             'umbrales': {'integrar': [DA_INTEGRAR, DR_INTEGRAR], 'repetir': [DA_REPETIR, DR_REPETIR], 'suelo': SUELO,
                          'indebidas': INDEBIDAS_VETO, 'abstenciones': [ABSTENCIONES_MIN, ABSTENCIONES_SUMA], 'citas': CITAS_MIN, 'citas_malas_max': CITAS_MALAS_MAX, 'p0': P0_MAX,
-                         'fecha': FECHA_MAX, 'estables': ESTABLES_MAX, 'coste': COSTE_MAX},
+                         'fecha': FECHA_MAX, 'hecho': HECHO_MAX, 'estables': ESTABLES_MAX, 'coste': COSTE_MAX},
             'base': cifras(filas_b), 'lanzamientos': lotes}
 
 
