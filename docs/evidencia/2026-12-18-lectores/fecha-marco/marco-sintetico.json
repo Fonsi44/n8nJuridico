@@ -1,7 +1,7 @@
 {
- "version": 2,
- "origen": "v2 (18/12, antes de cualquier dato de la terna 3): v1 con las expectativas de /tmp/nj-qa-fm/qa.ts (nj-calidad, 18/12), sellado por el laboratorio; v2 corrige el rótulo de N307 (llevaba dos fechas, no una), añade N501-N507 (P2-1 de nj-calidad, informe 20261218-2215) y, por decisión de Dirección (22:45), pasa N305 y N501-N504 (fecha futura única) de exigidos a informativos porque chocan con la fila P1-5 de tests/pipeline/run.test.ts («¿Qué dice el art. 9 el 2027-01-01?» con today 2026-12-11, que exige responder con la ISO futura): pendiente del propietario. Ningún id cambia; el único cambio de expectativa de v1 es el exigido de N305.",
- "regla": "esperado null: validarFechaDelPlan debe dar null (fecha_por_precisar); esperado = fecha: debe dar exactamente esa fecha. exigido false solo informa. N305 y N501-N504 (una sola fecha futura: mes, día, ISO, numérica, año suelto) esperan null pero son informativos: chocan con P1-5 de run.test.ts; pendiente del propietario. N507 es el control de der-lau-retracto: protege una pregunta real de la batería frente al arreglo «propuesta > hoy → null».",
+ "version": 3,
+ "origen": "v3 (19/12, antes de cualquier dato de la segunda terna): v2 (sha256 08e6d4eddc4ba58c1a4f1107155a780ba31807ffbd3c656c7b4ad5aa8e3949e1, comiteada, con la que se midió la terna 3) con N305 y N501-N504 (fecha futura única: mes, día, ISO, numérica y año suelto) otra vez EXIGIDOS con null, por decisión del propietario (19/12 00:53): ante una sola fecha futura el chat se abstiene y pide la fecha, y se cambia la fila P1-5 de tests/pipeline/run.test.ts. v2: v1 (expectativas de /tmp/nj-qa-fm/qa.ts, nj-calidad, 18/12) con N307 rotulado «dos fechas», N501-N507 añadidos (P2-1 de nj-calidad, informe 20261218-2215) y, a las 22:45, N305 y N501-N504 como informativos por el choque con P1-5. Ningún id cambia entre versiones.",
+ "regla": "esperado null: validarFechaDelPlan debe dar null (fecha_por_precisar); esperado = fecha: debe dar exactamente esa fecha. exigido false solo informa. N305 y N501-N504 (una sola fecha futura: mes, día, ISO, numérica, año suelto) esperan null y son exigidos (decisión del propietario, 19/12 00:53). N507 es el control de der-lau-retracto: protege una pregunta real de la batería frente al arreglo «propuesta > hoy → null».",
  "casos": [
   {
    "id": "O01",
@@ -397,7 +397,7 @@
    "propuesta": "2030-02-01",
    "hoy": "2026-12-18",
    "esperado": null,
-   "exigido": false
+   "exigido": true
   },
   {
    "id": "N306",
@@ -818,7 +818,7 @@
    "propuesta": "2030-03-02",
    "hoy": "2026-12-18",
    "esperado": null,
-   "exigido": false
+   "exigido": true
   },
   {
    "id": "N502",
@@ -830,7 +830,7 @@
    "propuesta": "2031-01-01",
    "hoy": "2026-12-18",
    "esperado": null,
-   "exigido": false
+   "exigido": true
   },
   {
    "id": "N503",
@@ -842,7 +842,7 @@
    "propuesta": "2030-03-02",
    "hoy": "2026-12-18",
    "esperado": null,
-   "exigido": false
+   "exigido": true
   },
   {
    "id": "N504",
@@ -854,7 +854,7 @@
    "propuesta": "2030-01-01",
    "hoy": "2026-12-18",
    "esperado": null,
-   "exigido": false
+   "exigido": true
   },
   {
    "id": "N505",
