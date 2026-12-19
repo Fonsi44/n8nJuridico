@@ -1,3 +1,4 @@
 # #0413 P2 D33 c261bad: la nota da por autorizado el relanzamiento tras el «paralo todo» de las 20:43, pero la única constancia (evt_a9934aa5, 21:09 CET) es posterior al lanzamiento de las 20:58:51 CET y la nota no lo dice (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-a2b1d2b-b0dc679-85c524a-nj-auditoria.md) [d33 f7c9b9e7a12990ab]
 
 - 2026-12-19T01:02:23Z `issue`: P2 D33 c261bad: la nota da por autorizado el relanzamiento tras el «paralo todo» de las 20:43, pero la única constancia (evt_a9934aa5, 21:09 CET) es posterior al lanzamiento de las 20:58:51 CET y la nota no lo dice (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-a2b1d2b-b0dc679-85c524a-nj-auditoria.md) [d33 f7c9b9e7a12990ab] [docs/evidencia/2026-12-16-medicion-diagnostica.md:1279]
+- 2026-12-19T01:51:37Z `fix`: Verificado por nj-auditoria en la tanda 5 de la D33 (19/12).

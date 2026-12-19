@@ -1,0 +1,3 @@
+# #0436 P3 D33 b8ad9f4: la regla sellada dice «Estado: sin commit» y que la ficha está «(vacía)»; el texto comiteado ya no es cierto y no se puede corregir sin volver a sellar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-8c64991-cbc36cf-20fc801-nj-auditoria.md) [d33 04a0f78b8ff91a94]
+
+- 2026-12-19T01:51:23Z `issue`: P3 D33 b8ad9f4: la regla sellada dice «Estado: sin commit» y que la ficha está «(vacía)»; el texto comiteado ya no es cierto y no se puede corregir sin volver a sellar (dueño: Claude; auditoría docs/evidencia/auditorias-claude/20261219-diaria-8c64991-cbc36cf-20fc801-nj-auditoria.md) [d33 04a0f78b8ff91a94] [docs/evidencia/2026-12-19-lectores/base-c10/REGLA-terna-base-c10.md:3]
