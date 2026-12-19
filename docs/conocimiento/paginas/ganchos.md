@@ -43,7 +43,7 @@ actualizado: 2026-12-18
 ## Claude Code (`.claude/settings.json` → `node herramientas/gancho.mjs <evento>`)
 - **inicio** (SessionStart): context-mode al día ([[herramientas-contexto]]), `pjm brief` y planes resumidos con su prioridad (D22).
   Tras compactar, reconstruye del repo los encargos `codex/*` activos, terminados sin revisión, commits y planes de `.projectmem/plan.md`.
-  Lanza aparte `ramas.mjs cerrar --aplicar` (cierra lo ya integrado; [[ramas-cierre]]).
+  Solo con `tmp_codex/ramas-auto.on` en el principal lanza aparte `ramas.mjs cerrar --aplicar` ([[ramas-cierre]]).
 - **herramienta** (PreToolUse) deriva Bash a **bash** y aplica la tabla incluso en bypass. Ver [[gancho-advisor]] para D32 y fallos.
   Al editar o usar `codex.mjs` o `git commit`, muestra hasta 5 notas e incidencias abiertas de las rutas, sin bloquear.
   Cada id sale una vez por sesión; vuelve tras compactar.

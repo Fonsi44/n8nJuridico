@@ -11,6 +11,7 @@
 //        y borra la rama con update-ref sobre el sha evaluado, tras dejar la etiqueta archivo/<rama> en su punta. La
 //        disposición de Dirección (por defecto tmp_codex/ramas-disposicion.json: {"claude/x": "descartada"|"aparcada"})
 //        permite cerrar ramas cuyo árbol nunca estará en main.
+//        --raiz <ruta> fija el repo (el gancho la pasa siempre); sin ella se usa el cwd.
 //        --informe añade una línea con fecha a tmp_codex/ramas-cierre-informe.jsonl (rama y sha de lo cerrado; lo usa el
 //        gancho inicio). --sesion <ruta> (repetible) protege el worktree de la sesión que lo lanza.
 //      node herramientas/ramas.mjs integrar <rama> [--inactividad-min N]
@@ -40,7 +41,7 @@ function main() {
     console.error("uso: node herramientas/ramas.mjs estado|cerrar|integrar <rama>|marcar <rama> (--help)");
     return 2;
   }
-  const raiz = raizPrincipal(process.cwd());
+  const raiz = raizPrincipal(valor("--raiz") ?? process.cwd()); // --raiz: la raíz inyectada, nunca la deducida del cwd heredado
   // El cwd de este proceso y las rutas de la sesión que lo lanzó (--sesion): su worktree no se cierra.
   const cwdActual = [process.cwd(), ...valores("--sesion")];
   const archivoDisposicion = valor("--disposicion") ?? path.join(raiz, "tmp_codex", "ramas-disposicion.json");

@@ -18,6 +18,11 @@ const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encodi
 const HORA = 3600_000;
 const antiguo = () => Date.now() + 24 * HORA; // «ahora» lejano: todo lo recién creado cuenta como inactivo
 const RAMAS_MJS = fileURLToPath(new URL("../ramas.mjs", import.meta.url));
+// El proceso de las pruebas trabaja fuera de cualquier repo: un spawn que herede su cwd (p. ej. un mutante de Stryker que
+// quite las opciones de un spawn) nunca puede alcanzar el repo real. Las raíces siempre se inyectan.
+process.chdir(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ramas-sin-repo-"))));
+// El interruptor explícito del barrido automático del gancho (decisión de Dirección, 19/12).
+const activar = (raiz) => { fs.mkdirSync(path.join(raiz, "tmp_codex"), { recursive: true }); fs.writeFileSync(path.join(raiz, "tmp_codex", "ramas-auto.on"), ""); };
 
 function repo(t) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ramas-")));
@@ -688,6 +693,7 @@ test("estadoRamas sin lista de procesos la pide al sistema (lsof) y sigue pudien
 
 test("lanzarCierre: el límite de espera es exactamente esperaMin minutos", (t) => {
   const r = repo(t);
+  activar(r.raiz);
   const informe = path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl");
   fs.mkdirSync(path.dirname(informe), { recursive: true });
   fs.writeFileSync(informe, "x");
@@ -888,11 +894,12 @@ test("textoEstado enseña por worktree lo que lo retiene y un resumen", (t) => {
 
 test("lanzarCierre arranca ramas.mjs aparte y como mucho una vez cada N minutos", (t) => {
   const r = repo(t);
+  activar(r.raiz);
   const llamadas = [];
   const lanzar = (orden, args, opts) => { llamadas.push({ orden, args, opts }); return { on() { return this; }, unref() {} }; };
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 10 }), true);
   assert.equal(llamadas[0].orden, process.execPath);
-  assert.deepEqual(llamadas[0].args.slice(1), ["cerrar", "--aplicar", "--informe"]);
+  assert.deepEqual(llamadas[0].args.slice(1), ["cerrar", "--aplicar", "--informe", "--raiz", r.raiz]);
   assert.match(llamadas[0].args[0], /herramientas\/ramas\.mjs$/);
   assert.equal(llamadas[0].opts.detached, true);
   assert.equal(llamadas[0].opts.cwd, r.raiz);
@@ -1060,6 +1067,7 @@ test("P2-2: el informe se añade como jsonl con fecha, sin sobrescribir, con la 
 
 test("P3-1: lanzarCierre pasa las sesiones al cierre y engancha el evento error del hijo", (t) => {
   const r = repo(t);
+  activar(r.raiz);
   const llamadas = [];
   const eventos = [];
   const lanzar = (orden, args) => {
@@ -1067,15 +1075,20 @@ test("P3-1: lanzarCierre pasa las sesiones al cierre y engancha el evento error 
     return { on(evento, fn) { eventos.push([evento, typeof fn]); return this; }, unref() {} };
   };
   assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, sesiones: ["/a/b", undefined, "/a/b", "", "/c"] }), true);
-  assert.deepEqual(llamadas[0].slice(1), ["cerrar", "--aplicar", "--informe", "--sesion", "/a/b", "--sesion", "/c"]);
+  assert.deepEqual(llamadas[0].slice(1), ["cerrar", "--aplicar", "--informe", "--raiz", r.raiz, "--sesion", "/a/b", "--sesion", "/c"]);
   assert.deepEqual(eventos, [["error", "function"]]);
 });
 
-test("P3-1: un fallo asíncrono del spawn no tumba el proceso del gancho", () => {
-  const guion = `import { lanzarCierre } from ${JSON.stringify(new URL("./ramas.mjs", import.meta.url).href)};
-    lanzarCierre({ raiz: "/no/existe/ramas-xyz", esperaMin: 0 }); setTimeout(() => process.exit(0), 800);`;
-  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", guion], { encoding: "utf8", env: ENTORNO });
+test("P3-1: un fallo asíncrono del spawn no tumba el proceso del gancho", (t) => {
+  const r = repo(t);
+  activar(r.raiz);
+  const guion = `import { spawn } from "node:child_process";
+    import { lanzarCierre } from ${JSON.stringify(new URL("./ramas.mjs", import.meta.url).href)};
+    const lanzado = lanzarCierre({ raiz: process.argv[1], esperaMin: 0, lanzar: (orden, args, opciones) => spawn("/no/existe/binario-xyz", args, opciones) });
+    console.log(lanzado); setTimeout(() => process.exit(0), 800);`;
+  const hijo = spawnSync(process.execPath, ["--input-type=module", "-e", guion, r.raiz], { encoding: "utf8", env: ENTORNO });
   assert.equal(hijo.status, 0, hijo.stderr);
+  assert.equal(hijo.stdout.trim(), "true");
 });
 
 test("P3-3: assume-unchanged y skip-worktree ocultan cambios a status pero cuentan como sucios", (t) => {
@@ -1139,6 +1152,41 @@ test("P3-2: con un cerrojo huérfano, varios procesos a la vez no actúan dos a 
     assert.ok(datos.reduce((n, d) => n + d.hechos, 0) <= 1, `ronda ${ronda}: dos procesos actuaron a la vez`);
     assert.equal(datos.reduce((n, d) => n + d.errores, 0), 0, `ronda ${ronda}: un proceso falló a medias`);
   }
+});
+
+test("interruptor: sin tmp_codex/ramas-auto.on en el principal el gancho no lanza nada; con él, sí", (t) => {
+  const r = repo(t);
+  const llamadas = [];
+  const lanzar = (orden, args) => { llamadas.push(args); return { on() { return this; }, unref() {} }; };
+  assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 0 }), false);
+  assert.equal(llamadas.length, 0);
+  assert.equal(fs.existsSync(path.join(r.raiz, "tmp_codex")), false); // ni siquiera crea nada
+  activar(r.raiz);
+  assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 0 }), true);
+  assert.equal(llamadas.length, 1);
+  fs.rmSync(path.join(r.raiz, "tmp_codex", "ramas-auto.on"));
+  assert.equal(lanzarCierre({ raiz: r.raiz, lanzar, esperaMin: 0 }), false); // quitarlo lo apaga
+  assert.equal(llamadas.length, 1);
+});
+
+test("las pruebas corren fuera de cualquier repo: un spawn con el cwd heredado no puede alcanzar el real", () => {
+  assert.notEqual(spawnSync("git", ["rev-parse", "--git-dir"], { cwd: process.cwd(), env: ENTORNO }).status, 0);
+  const hijo = spawnSync(process.execPath, ["-e", "process.stdout.write(process.cwd())"], { encoding: "utf8" });
+  assert.notEqual(spawnSync("git", ["rev-parse", "--git-dir"], { cwd: hijo.stdout, env: ENTORNO }).status, 0);
+});
+
+test("CLI: --raiz inyecta la raíz y no depende del cwd; sin ella y sin repo en el cwd no hace nada", (t) => {
+  const r = repo(t);
+  const ruta = crear(r, "uno");
+  const correr = (...args) => spawnSync(process.execPath, [RAMAS_MJS, ...args], { encoding: "utf8", env: ENTORNO }); // cwd de las pruebas: sin repo
+  const con = correr("cerrar", "--raiz", r.raiz, "--inactividad-min", "0");
+  assert.equal(con.status, 0, con.stderr);
+  assert.match(con.stdout, /cerraría uno \(claude\/uno\)/);
+  const sin = correr("cerrar", "--aplicar", "--informe", "--inactividad-min", "0");
+  assert.notEqual(sin.status, 0);
+  assert.equal(fs.existsSync(ruta), true);
+  assert.equal(fs.existsSync(path.join(r.raiz, "tmp_codex", "ramas-cierre-informe.jsonl")), false);
+  assert.notEqual(correr("cerrar", "--aplicar", "--raiz", "/no/existe/ramas-xyz").status, 0);
 });
 
 test("CLI: --sesion protege el worktree de la sesión y --informe añade una línea por ejecución", (t) => {

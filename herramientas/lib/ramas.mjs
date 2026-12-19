@@ -485,16 +485,19 @@ export function anotarInforme(raiz, res, { aplicar, fecha = new Date().toISOStri
 }
 
 /**
- * Gancho `inicio`: arranca el cierre aparte y sin esperarlo, como mucho una vez cada `esperaMin` minutos.
- * `sesiones` = rutas de la sesión que lo lanza (su worktree no se cierra aunque ningún proceso lo tenga de cwd).
+ * Gancho `inicio`: arranca el cierre aparte y sin esperarlo, como mucho una vez cada `esperaMin` minutos, y solo si Dirección
+ * lo activó con el archivo `tmp_codex/ramas-auto.on` del principal (19/12: sin él, nada). `sesiones` = rutas de la sesión que
+ * lo lanza (su worktree no se cierra aunque ningún proceso lo tenga de cwd). La raíz viaja como `--raiz`: el cierre nunca la
+ * deduce del cwd que herede.
  */
 export function lanzarCierre({ raiz, lanzar = spawn, esperaMin = 10, ahora = Date.now(), sesiones = [] }) {
+  if (!fs.existsSync(path.join(raiz, "tmp_codex", "ramas-auto.on"))) return false;
   if (ahora - mtime(rutaInforme(raiz)) < esperaMin * 60_000) return false;
   try {
     const programa = fileURLToPath(new URL("../ramas.mjs", import.meta.url));
     const rutas = [...new Set(sesiones.filter(Boolean))].flatMap((sesion) => ["--sesion", sesion]);
     // Sin manejador, un fallo asíncrono del spawn (EAGAIN, EMFILE) tumbaría el proceso del gancho.
-    lanzar(process.execPath, [programa, "cerrar", "--aplicar", "--informe", ...rutas], { cwd: raiz, detached: true, stdio: "ignore" })
+    lanzar(process.execPath, [programa, "cerrar", "--aplicar", "--informe", "--raiz", raiz, ...rutas], { cwd: raiz, detached: true, stdio: "ignore" })
       .on("error", () => {}).unref();
     return true;
   } catch { return false; }

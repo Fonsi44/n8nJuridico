@@ -45,9 +45,15 @@ actualizado: 2026-12-19
   rama en la misma orden. Se niega antes de tocar main si la rama tiene merges propios sin integrar (hay que aplicarlos a mano). Si tras
   aplicar el árbol de la rama sigue sin estar en main (p. ej. integrada y revertida), deja lo aplicado, avisa y **no** registra ni cierra.
   Con conflicto aborta y main queda intacta. No empuja ni verifica.
-- **Automático**: el gancho `inicio` lanza `ramas.mjs cerrar --aplicar --informe` aparte (una vez cada 10 min como mucho, con un
-  manejador de `error` para que un fallo del spawn no tumbe el gancho). Le pasa `--sesion` con las rutas de la sesión (este
+- **Automático, con interruptor**: el gancho `inicio` solo lanza el barrido si existe `tmp_codex/ramas-auto.on` en el principal
+  (lo crea o borra Dirección; sin él, nada, ni siquiera el informe). Lanza `ramas.mjs cerrar --aplicar --informe --raiz <principal>`
+  aparte (una vez cada 10 min como mucho, con un manejador de `error` para que un fallo del spawn no tumbe el gancho). La raíz
+  viaja siempre como `--raiz`: el cierre nunca la deduce del cwd que herede. Le pasa `--sesion` con las rutas de la sesión (este
   checkout, `CLAUDE_PROJECT_DIR`, el cwd del evento y el del gancho): su worktree no se cierra aunque ningún proceso lo tenga de cwd.
   Dirección lo ejecuta además tras cada integración.
+- **Las pruebas nunca tocan el repo real** (19/12): un mutante de Stryker que quitó las opciones del `spawn` de `lanzarCierre`
+  hizo que una prueba lanzara un `cerrar --aplicar` real con el cwd heredado (un sandbox dentro de este worktree) y cerró 79 ramas
+  a las 03:31 CET. Ahora `ramas.test.mjs` hace `process.chdir` a un directorio temporal sin repo antes de todo, las raíces se inyectan
+  siempre y una prueba lo comprueba.
 - Ramas sin worktree: las `claude/*` y `codex/*` ya integradas (por registro o árbol) se borran igual, con su etiqueta; las de la
   disposición también. Las pendientes y las de otro prefijo no se tocan.
