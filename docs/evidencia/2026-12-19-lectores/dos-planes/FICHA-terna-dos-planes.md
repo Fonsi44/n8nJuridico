@@ -71,6 +71,10 @@ Se lanza desde el worktree `/Users/fonsi/Documents/n8nJuridico-trabajo/dos-plane
   (+3), recuperación de la peor 8 frente a 12; P0 0/4/1 y abstenciones correctas 25/21/24 (base 24/24/25); 0 × 429,
   0 errores técnicos; coste ×1,27. **Veredicto con los dos lotes: `no_integrar`** («veto en el lanzamiento 2»: P0 4 en
   una réplica, máximo 3, y abstenciones correctas rotas, 21 frente al suelo de 22). DOS_PLANES queda **aparcado**, no
-  descartado: sube aciertos y baja fallos de recuperación en los dos lotes, pero la unión rompe abstenciones correctas
-  con P0, que es el riesgo propio que la regla vigilaba. Siguiente paso posible: que las puertas de abstención miren
+  descartado: sube aciertos y baja fallos de recuperación en los dos lotes, y el veto de la regla se mantiene. Antes
+  escribí «la unión rompe abstenciones correctas con P0» y no estaba probado: de los 9 P0 de los dos lotes, 6 son de
+  der-lsc-objeto y der-lsc-nueva-empresa, que ya fallaban sin plan B; los 3 restantes son únicos, y el informe no
+  guarda de qué plan sale cada bloque, así que no se pueden atribuir a la unión (nj-terna, 19/12 05:11). La media de P0
+  por réplica, 1,5, cabe en el ruido (66b31d05 sin plan B: 1,67). Para atribuirlo, el informe debe guardar el plan de
+  origen de cada bloque. Siguiente paso posible: que las puertas de abstención miren
   también la evidencia del plan B (decide Dirección con el propietario).
