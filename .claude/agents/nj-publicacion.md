@@ -4,6 +4,8 @@ description: "Preparación del push de n8nJuridico, en solo lectura: revisa el e
 tools: Read, Grep, Glob
 model: sonnet
 effort: medium
+maxTurns: 40
+autoCompactWindow: 300000
 disallowedTools: Agent, Bash, Write, Edit, NotebookEdit, WebFetch, WebSearch
 color: pink
 ---

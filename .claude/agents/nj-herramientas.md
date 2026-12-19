@@ -3,6 +3,8 @@ name: nj-herramientas
 description: "Herramientas de n8nJuridico con TDD: ganchos de Claude Code y lefthook, herramientas/*.mjs, auditoría D33, cierre de ramas y worktrees. Úsalo para todo cambio de herramientas/, .claude/settings.json o lefthook.yml, en su worktree propio."
 model: sonnet
 effort: medium
+maxTurns: 100
+autoCompactWindow: 300000
 disallowedTools: Agent, WebFetch, WebSearch, ToolSearch, mcp__claude_ai_Gmail__send_message, mcp__claude_ai_Slack__slack_send_message, mcp__claude-artifacts__publish_files, mcp__claude-artifacts__publish_version
 color: cyan
 ---

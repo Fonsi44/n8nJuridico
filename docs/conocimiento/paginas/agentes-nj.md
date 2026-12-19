@@ -50,3 +50,8 @@ actualizado: 2026-12-18
 - **D32 y su consulta:** hasta el 18/12 el gancho leía la transcripción de la sesión principal y les denegaba
   `docs/evidencia/` y `herramientas/` aunque consultaran (agente sin-txt y nj-laboratorio). Ahora lee la suya, con el
   criterio y los límites de [[gancho-advisor]] (antes decía «siempre denegados»: estaba mal).
+
+## Consumo (medido el 19/12)
+- 53 encargos: 844 M tokens de entrada; contextos de hasta 0,97 M por turnos largos y por reanudar con SendMessage
+  (reinyecta las herramientas diferidas de los conectores). Remedio: `disableClaudeAiConnectors`, `maxTurns` y
+  `autoCompactWindow: 300000` en cada agente; arreglos y verificaciones, a un agente nuevo con briefing corto.

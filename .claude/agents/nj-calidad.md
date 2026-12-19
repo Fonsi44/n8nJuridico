@@ -3,6 +3,8 @@ name: nj-calidad
 description: "Revisora independiente de n8nJuridico, en solo lectura: reproduce cada entrega y cada regla con un contraejemplo y un control antes de que la Dirección la integre. Devuelve P1/P2/P3 con prueba."
 model: sonnet
 effort: medium
+maxTurns: 60
+autoCompactWindow: 300000
 tools: Bash, Read, Grep, Glob, Skill, mcp__plugin_context-mode_context-mode__ctx_execute, mcp__plugin_context-mode_context-mode__ctx_batch, mcp__plugin_context-mode_context-mode__ctx_search
 disallowedTools: Agent, Write, Edit, NotebookEdit, WebFetch, WebSearch, ToolSearch, mcp__claude-artifacts__edit_version, mcp__claude-artifacts__get_artifact, mcp__claude-artifacts__guide, mcp__claude-artifacts__list_artifacts, mcp__claude-artifacts__publish_files, mcp__claude-artifacts__publish_version, mcp__claude-artifacts__read_artifact, mcp__claude_ai_Claude_Docs__batch, mcp__claude_ai_Claude_Docs__guide, mcp__claude_ai_Claude_Docs__update, mcp__claude_ai_Context7__query-docs, mcp__claude_ai_Context7__resolve-library-id
 color: yellow
