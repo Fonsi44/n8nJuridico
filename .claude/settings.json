@@ -104,5 +104,6 @@
     "type": "command",
     "command": "node \"$CLAUDE_PROJECT_DIR/herramientas/linea.mjs\""
   },
-  "disableClaudeAiConnectors": true
+  "disableClaudeAiConnectors": true,
+  "subagentPromptCacheTtl": "1h"
 }

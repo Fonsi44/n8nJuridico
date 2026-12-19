@@ -56,4 +56,4 @@ actualizado: 2026-12-18
   Antes escribí 844 M y estaba mal: contaba dos veces los turnos repetidos del streaming.
 - Agentes fijos: uno por rol siempre activo, que autocompacta cerca del tope de contexto como la sesión de Dirección;
   Dirección le pasa la tarea siguiente con SendMessage al terminar la anterior. Registro en `tmp_codex/mesas-claude/AGENTES-FIJOS.md`.
-  Sin conectores de claude.ai en el proyecto (`disableClaudeAiConnectors`).
+  Sin conectores de claude.ai (`disableClaudeAiConnectors`) y caché de subagentes a 1 h (`subagentPromptCacheTtl`, por defecto 5 min).
