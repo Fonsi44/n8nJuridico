@@ -49,6 +49,10 @@ python3 -IB docs/evidencia/2026-12-19-lectores/dos-planes/dos-planes.py --decidi
 | Coste real y por pregunta (frente a la base) | `<pendiente>` |
 | Duración real y p95 por caso | `<pendiente>` |
 
+## Dónde se lanza
+
+Se lanza desde el worktree `/Users/fonsi/Documents/n8nJuridico-trabajo/dos-planes`, en `8bcf1c5f6fab20b470729a9b5946076697822695` **sin commits encima** (el lector exige ese SHA exacto en `--antes` y `--decidir`; otro commit, aunque toque los mismos 8 archivos, da `no_lanzar`). Esta ficha y la regla viven en la rama `claude/regla-dos-planes`, no en esa; el lector se ejecuta desde la rama de la regla con los informes en `eval/resultados`. Hace falta el `.env.local` de la raíz (no se imprime) en ese worktree.
+
 ## sha256
 
 `REGLA-terna-dos-planes.md` `1769732e73009632e3cf25094131707116ca316820bbb93bf772ce25edd74802`. Los de los lectores (`dos-planes.py`, `embudo-replicas-v3.py`, `azar-dos-planes.py`, `prueba_dos_planes.py`) van en la entrega del laboratorio y los comprueba el lector (`SHA_EMBUDO`).
