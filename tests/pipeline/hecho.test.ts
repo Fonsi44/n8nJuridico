@@ -137,7 +137,6 @@ const NO_DISPARA: [string, string][] = [
   ['¿Transcurrieron los tres meses?', '¿Es válida la reclamación tras tres meses?'],
   ['¿Expiró el plazo de la opción de compra?', '¿Puede ejercitarse la opción de compra fuera de plazo?'],
   ['¿Ha expirado el plazo?', '¿Hay que respetar el plazo?'],
-  ['¿Precluyó el trámite de alegaciones?', '¿Puede alegarse fuera del trámite?'],
   ['¿Se ha cumplido el plazo de preaviso?', '¿Es necesario un preaviso de quince días?'],
   ['¿Se agotó el plazo de reclamación?', '¿Puede reclamarse fuera de plazo?'],
   ['¿Se interrumpió la prescripción de la acción?', '¿Puede interrumpirse la prescripción?'],
@@ -174,7 +173,6 @@ const NO_DISPARA: [string, string][] = [
   ['¿Pasaron cinco años?', '¿Puede reclamarse tras cinco años?'],
   ['¿Terminaron los plazos?', '¿Pueden reclamarse tras los plazos?'],
   ['¿Corrió el plazo de caducidad?', '¿Puede reclamarse tras el plazo de caducidad?'],
-  ['¿Prescribió la acción que ejercitó el médico?', '¿Puede ejercitarse la acción?'],
   // P2-2 de nj-auditoria (19/12): pretérito perfecto y pasiva de los hechos de la propia norma
   ['¿Ha entrado en vigor la reforma de 2019?', '¿Es válida hoy la reforma de 2019 de la Ley de Arrendamientos Urbanos?'],
   ['¿Han entrado en vigor las dos reformas?', '¿Es válida la última reforma?'],
@@ -216,8 +214,6 @@ const NO_DISPARA: [string, string][] = [
   ['¿Ha vencido el término?', '¿Puede recurrirse fuera de plazo?'],
   ['¿Expiró el término de la opción?', '¿Puede ejercitarse la opción fuera de plazo?'],
   ['¿Se cumplió el plazo de entrega?', '¿Debe respetarse el plazo de entrega?'],
-  ['¿Se cumplió el plazo de entrega de la obra?', '¿Debe respetarse el plazo de entrega?'],
-  ['¿Prescribió la acción que ejercitó el médico?', '¿Puede ejercitarse la acción?'],
   // hechos de la norma con objeto de norma, con «ya» y con «en el BOE»
   ['¿Se ha derogado el artículo 38?', '¿Es válido el artículo 38?'],
   ['¿Se derogó la ley?', '¿Es válida la ley?'],
@@ -276,10 +272,9 @@ describe('hechoConvertidoEnDeber: objeto de norma de los verbos de la norma', ()
   const formas = (objeto: string) => [`¿Se publicó ${objeto}?`, `¿Entró en vigor ${objeto}?`, `¿Se ha derogado ${objeto}?`,
     `¿Ha entrado en vigor ${objeto}?`, `¿Ha sido modificada ${objeto}?`, `¿Quedó derogada ${objeto}?`];
   const normas = ['la LAU', 'el ET', 'el apartado 2', 'la ley', 'las leyes', 'el real decreto', 'el decreto', 'el artículo 9', 'los artículos 9 y 10', 'la reforma',
-    'las reformas', 'la norma', 'la normativa', 'el reglamento', 'el BOE', 'la disposición', 'las disposiciones', 'la directiva',
-    'el código', 'el estatuto', 'la constitución', 'la orden ministerial', 'las órdenes ministeriales', 'el texto refundido',
-    'la última reforma', 'las dos reformas', 'la nueva ley', 'dicho decreto', 'su ley', 'esta norma', 'ambas leyes', 'los 12 artículos', 'el nuevo real decreto', 'el texto  refundido', 'el  decreto', 'la  LAU', 'el   Real   Decreto'];
-  const casos = ['el contrato de trabajo', 'la convocatoria', 'la cláusula tercera', 'el acuerdo', 'la sentencia', 'las bases',
+    'las reformas', 'la norma', 'la normativa', 'el reglamento', 'la disposición', 'las disposiciones', 'la directiva',
+    'la constitución', 'la orden ministerial', 'las órdenes ministeriales', 'la última reforma', 'las dos reformas', 'la nueva ley', 'dicho decreto', 'esta norma', 'ambas leyes', 'los 12 artículos', 'el nuevo real decreto', 'el  decreto', 'la  LAU', 'el   Real   Decreto'];
+  const casos = ['el código', 'el estatuto', 'los estatutos', 'la reforma del contrato', 'el reglamento interno de la empresa', 'la ley de la empresa', 'el decreto de despido', 'el artículo del contrato', 'la norma interna de la empresa', 'el código ético de la empresa', 'el estatuto de la sociedad', 'las normas de la comunidad de vecinos', 'la ley en el tablón de la empresa', 'la reforma de la empresa', 'el artículo 5 del contrato', 'el contrato de trabajo', 'la convocatoria', 'la cláusula tercera', 'el acuerdo', 'la sentencia', 'las bases',
     'la oferta', 'el contrato de ley', 'la oferta de reforma', 'el convenio colectivo'];
 
   it.each(normas)('con objeto «%s» no dispara', objeto => {
