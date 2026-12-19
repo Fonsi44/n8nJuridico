@@ -1,7 +1,7 @@
 # Ficha de lanzamiento de la terna de DOS_PLANES (19/12/2026)
 
 Regla: `docs/evidencia/2026-12-19-lectores/dos-planes/REGLA-terna-dos-planes.md` (sha256 al pie). Se rellena y se comitea **antes de lanzar**, junto con la regla; no se toca
-después de ver datos. Una ficha con un campo lanzamiento 1: `2026-12-19T03-15-30.685Z-c333818a-b3bf-4c94-aba5-016e44b498dc` (8bcf1c5f), sha256 de r1-r3: d4972658cb8b55d3 f81e28db98be8032 228ddec54c03d878 no autoriza el lanzamiento. El candidato es `8bcf1c5f6fab20b470729a9b5946076697822695` (APTO de nj-auditoria, 03:17); `53214edb` salió NO APTA y no se lanza.
+después de ver datos. Una ficha con un campo `<pendiente>` no autoriza el lanzamiento. El candidato es `8bcf1c5f6fab20b470729a9b5946076697822695` (APTO de nj-auditoria, 03:17); `53214edb` salió NO APTA y no se lanza.
 
 ## Antes del lanzamiento
 
@@ -19,7 +19,7 @@ después de ver datos. Una ficha con un campo lanzamiento 1: `2026-12-19T03-15-3
 | Cota de gasto (según `eval/cli.ts` y `eval/run.ts`) | `estimarLote` reserva el **tope** de cada llamada, no el gasto: la base dio `costeEstimadoEur` 11,40 € (0,0364 €/caso, saldo 197,5 €). Con `dosPlanes` la parte del planificador se **duplica** (`eval/run.ts:646`, `intentos × 2 × 2 × cota`): la reserva sube por encima de 11,40 € y, como mucho, al orden de 20 a 23 € (cota del planificador ≤ su propia parte, que no se ha aislado). **No es gasto**; cabe en el saldo (197,5 €) y no exige aprobación. `lanzamiento 1: costeEstimadoEur 14,06 € (saldo 196,90 €)` |
 | Gasto esperado (estimación, no medido) | base: 0,6393 € por terna (0,2131 € por réplica, 0,002029 €/pregunta). Con +9 % a +32 % (central +20 %): **0,70 a 0,84 €** por lanzamiento; con una repetición, hasta 1,7 €. Tope de la regla: 1,0 € el primer lanzamiento, 2,0 € el total. Gasto acumulado contra el tope D3 vigente: lanzamiento 1: **repetir** («la señal va en el sentido bueno y no llega al umbral»); sin vetos ni decide_propietario |
 | Carga antes de lanzar | `19/12 04:13: en curso 0, en cola 0, CPU libre 90,6 %, memoria libre 71 %` |
-| Tope de lanzamientos | 2 en total; un lote inválido cuenta. Número de este: `1` |
+| Tope de lanzamientos | 2 en total; un lote inválido cuenta. Número de este: `1` y, tras `repetir`, `2` (último) |
 | Si no integra | el commit se descarta; ningún umbral se cambia tras ver datos. |
 
 ### Órdenes (desde la raíz del repo que contiene `docs/evidencia/` y los informes)
@@ -41,13 +41,13 @@ python3 -IB docs/evidencia/2026-12-19-lectores/dos-planes/dos-planes.py --decidi
 
 | Campo | Valor |
 |---|---|
-| Lote y sus tres informes (SHA-256) | lanzamiento 1: aciertos 64/60/65 (base 59/64/57), peor 60 frente a 57 (+3); recuperación de la peor 7 frente a 12 (−5); indebidas de la peor 11 = 11; abstenciones correctas 25/24/22 (base 24/24/25); citas 1,0 sin incorrectas; P0 0/1/3 (base 1/1/0), en der-lsc-objeto 2, der-lsc-nueva-empresa 1, der-ley30-objeto 1; P0 nuevo ninguno |
-| `dos-planes.py --decidir`: veredicto y motivos | lanzamiento 1: ninguno; estables perdidos 0 de 38 y 0 nuevos de 50; abstenciones por hecho 1 por réplica, 0 en respondibles |
-| Aciertos, R, indebidas, abstenciones correctas, citas, P0 por réplica | lanzamiento 1: 0 × 429, 0 errores técnicos, planes caídos 0/0/0; planSecundario en 105/105 por réplica (usado 104/101/101) |
-| Vetos y estables perdidos | lanzamiento 1: 0,791 € (base 0,639 €), 0,002511 €/pregunta, ×1,24 |
-| Guarda de concurrencia: 429, errores técnicos, `causa` | lanzamiento 1: unos 4 min 30 s; p95 por caso en el informe |
-| Coste real y por pregunta (frente a la base) | `<pendiente>` |
-| Duración real y p95 por caso | `<pendiente>` |
+| Lote y sus tres informes (SHA-256) | lanzamiento 1: `2026-12-19T03-15-30.685Z-c333818a-b3bf-4c94-aba5-016e44b498dc` (8bcf1c5f), sha256 de r1-r3: d4972658cb8b55d3 f81e28db98be8032 228ddec54c03d878 |
+| `dos-planes.py --decidir`: veredicto y motivos | lanzamiento 1: **repetir** («la señal va en el sentido bueno y no llega al umbral»); sin vetos ni decide_propietario |
+| Aciertos, R, indebidas, abstenciones correctas, citas, P0 por réplica | lanzamiento 1: aciertos 64/60/65 (base 59/64/57), peor 60 frente a 57 (+3); recuperación de la peor 7 frente a 12 (−5); indebidas de la peor 11 = 11; abstenciones correctas 25/24/22 (base 24/24/25); citas 1,0 sin incorrectas; P0 0/1/3 (base 1/1/0), en der-lsc-objeto 2, der-lsc-nueva-empresa 1, der-ley30-objeto 1; P0 nuevo ninguno |
+| Vetos y estables perdidos | lanzamiento 1: ninguno; estables perdidos 0 de 38 y 0 nuevos de 50; abstenciones por hecho 1 por réplica, 0 en respondibles |
+| Guarda de concurrencia: 429, errores técnicos, `causa` | lanzamiento 1: 0 × 429, 0 errores técnicos, planes caídos 0/0/0; planSecundario en 105/105 por réplica (usado 104/101/101) |
+| Coste real y por pregunta (frente a la base) | lanzamiento 1: 0,791 € (base 0,639 €), 0,002511 €/pregunta, ×1,24 |
+| Duración real y p95 por caso | lanzamiento 1: unos 4 min 30 s |
 
 ## Dónde se lanza
 
@@ -63,4 +63,7 @@ Se lanza desde el worktree `/Users/fonsi/Documents/n8nJuridico-trabajo/dos-plane
   si el veredicto es `integrar` y además la suma de abstenciones correctas de las 3 réplicas es 5 o más por debajo de la
   base, o la suma de P0 es 5 o más por encima, **decide el propietario** (no se integra solo).
 - `no_integrar` aparca la idea, no la descarta: la potencia de la regla es del 33 al 44 % con el efecto simulado.
-- Lanzamiento 1 (19/12 04:15): la regla dice **repetir** una vez; el lanzamiento 2 es el último.
+- Lanzamiento 1 (19/12 04:15): la regla dice **repetir** una vez; el lanzamiento 2 es el último. En f66721d4 los valores de
+  la tabla de resultados quedaron una fila desplazados y uno cayó en la frase inicial: estaba mal y se corrige aquí.
+- Lanzamiento 2 (19/12 04:25): carga en curso 0, CPU libre 89,9 %; `--antes` **lanzable**; worktree en 8bcf1c5f limpio (los
+  informes del lote 1 se retiraron tras comprobar con `cmp` que eran idénticos a los de main). Con los dos lotes, integra solo si el 2.º llega al umbral de integrar y no hay veto en ninguno (regla, líneas 54-55).
